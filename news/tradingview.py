@@ -8,9 +8,17 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
 from news.models import NewsItem
+from urllib.parse import quote
+import requests
+
 
 
 BASE_URL = "https://www.tradingview.com"
+
+STORY_API = (
+    "https://news-headless.tradingview.com/story"
+)
+
 
 
 def build_news_url(symbol: str, exchange: str) -> str:
@@ -18,6 +26,29 @@ def build_news_url(symbol: str, exchange: str) -> str:
         f"{BASE_URL}/symbols/{symbol.upper()}/news/"
         f"?exchange={exchange.upper()}"
     )
+
+
+def build_story_url(article_id: str) -> str:
+
+    return (
+        f"{STORY_API}"
+        f"?id={quote(article_id)}"
+    )
+
+
+def fetch_story(article_id: str) -> dict:
+
+    url = build_story_url(article_id)
+
+    response = requests.get(
+        url,
+        timeout=30,
+    )
+
+    response.raise_for_status()
+
+    return response.json()
+
 
 
 def _article_id(url: str, title: str) -> str:

@@ -20,13 +20,21 @@ class NewsItem:
     url: str
 
     summary: str = ""
-    body: str = ""          # Clean article text
-    raw_text: str = ""      # Raw page text (optional)
-    locked: bool = False
-    metadata: dict = field(default_factory=dict)
+    body: str = ""
+    raw_text: str = ""
 
     author: str = ""
-    tags: list[str] = field(default_factory=list)
     image_url: str = ""
+
+    tags: list[str] = field(default_factory=list)
+    related_symbols: list[str] = field(default_factory=list)
+
+    paywall: bool = False
+    permission: str = ""
+    read_time: int = 0
+    urgency: int = 0
+    copyright: str = ""
+
+    locked: bool = False
 
     metadata: dict = field(default_factory=dict)

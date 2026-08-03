@@ -1,4 +1,4 @@
-from config import FILTER
+from .config import FILTER
 
 
 def filter_events(events):

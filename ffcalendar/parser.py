@@ -1,6 +1,6 @@
 from selenium.webdriver.common.by import By
 
-from models import CalendarEvent
+from .models import CalendarEvent
 
 
 IMPACT_MAP = {

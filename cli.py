@@ -1,39 +1,35 @@
 from argparse import ArgumentParser
-from dataclasses import dataclass
 from datetime import date, timedelta
 
-BASE_URL = "https://www.forexfactory.com/calendar"
+from ffcalendar.config import (
+    BASE_URL,
+    CALENDAR_VIEWS,
+)
 
 
-@dataclass(slots=True)
-class CalendarSource:
-    url: str
-    filename: str
-    interactive: bool = True
 
-
-def _source(path: str, filename: str, interactive: bool) -> CalendarSource:
-    return CalendarSource(
-        url=f"{BASE_URL}{path}",
-        filename=filename,
-        interactive=interactive,
-    )
 
 
 def _this_week():
+
     start = date.today() - timedelta(days=date.today().weekday())
     end = start + timedelta(days=6)
+
     return start, end
 
 
 def _next_week():
+
     start, _ = _this_week()
+
     start += timedelta(days=7)
     end = start + timedelta(days=6)
+
     return start, end
 
 
 def _next_month():
+
     today = date.today()
 
     if today.month == 12:
@@ -46,135 +42,179 @@ def parse_args():
 
     parser = ArgumentParser(
         prog="forexfactory-scraper",
-        description="Export Forex Factory economic calendar to ICS.",
+        description="ForexFactory calendar exporter and TradingView news extractor.",
+    )
+
+    subparsers = parser.add_subparsers(
+        dest="command",
+        required=True,
     )
 
     #
-    # Calendar selection
+    # Calendar
     #
-    calendar = parser.add_mutually_exclusive_group()
 
-    calendar.add_argument(
+    calendar = subparsers.add_parser(
+        "calendar",
+        help="Export ForexFactory calendar.",
+    )
+
+    selection = calendar.add_mutually_exclusive_group()
+
+    selection.add_argument(
         "--today",
         action="store_true",
         help="Export today's calendar.",
     )
 
-    calendar.add_argument(
+    selection.add_argument(
         "--tomorrow",
         action="store_true",
         help="Export tomorrow's calendar.",
     )
 
-    calendar.add_argument(
+    selection.add_argument(
         "--week",
         action="store_true",
         help="Export this week's calendar.",
     )
 
-    calendar.add_argument(
-        "--week-next",
+    selection.add_argument(
+        "--next-week",
         action="store_true",
+        dest="next_week",
         help="Export next week's calendar.",
     )
 
-    calendar.add_argument(
+    selection.add_argument(
         "--month",
         action="store_true",
         help="Export this month's calendar.",
     )
 
-    calendar.add_argument(
-        "--month-next",
+    selection.add_argument(
+        "--next-month",
         action="store_true",
+        dest="next_month",
         help="Export next month's calendar.",
     )
 
-    #
-    # Execution mode
-    #
-    mode = parser.add_mutually_exclusive_group()
+    mode = calendar.add_mutually_exclusive_group()
 
     mode.add_argument(
         "--interactive",
         action="store_true",
-        help="Wait for manual scrolling before parsing.",
+        help="Wait for manual scrolling.",
     )
 
     mode.add_argument(
         "--auto",
         action="store_true",
-        help="Automatically load the page.",
+        help="Automatically load the calendar.",
+    )
+
+    #
+    # News
+    #
+
+    news = subparsers.add_parser(
+        "news",
+        help="Extract TradingView news.",
+    )
+
+    news.add_argument(
+        "-s",
+        "--symbol",
+        default="GOLD",
+        help="Trading symbol.",
+    )
+
+    news.add_argument(
+        "-x",
+        "--exchange",
+        default="TVC",
+        help="Exchange.",
+    )
+
+    news.add_argument(
+        "--limit",
+        type=int,
+        default=30,
+        help="Maximum number of news articles.",
+    )
+
+    news.add_argument(
+        "--attach",
+        action="store_true",
+        help="Attach to an existing Chromium instance.",
+    )
+
+    news.add_argument(
+        "--headless",
+        action="store_true",
+        help="Launch a headless browser.",
     )
 
     args = parser.parse_args()
 
-    today = date.today()
-
-    # Default mode = interactive
-    interactive = not args.auto
-
     #
-    # Calendar selection
+    # Calendar defaults
     #
 
-    if args.today:
-        return _source(
-            "?day=today",
-            f"forexfactory_{today:%Y-%m-%d}.ics",
-            interactive,
-        )
+    if args.command == "calendar":
 
-    if args.tomorrow:
-        tomorrow = today + timedelta(days=1)
+        today = date.today()
 
-        return _source(
-            "?day=tomorrow",
-            f"forexfactory_{tomorrow:%Y-%m-%d}.ics",
-            interactive,
-        )
+        args.interactive = not args.auto
 
-    if args.week:
-        start, end = _this_week()
+        if args.today:
 
-        return _source(
-            "?week=this",
-            f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics",
-            interactive,
-        )
+            args.url = f"{BASE_URL}?day=today"
+            args.filename = (
+                f"forexfactory_{today:%Y-%m-%d}.ics"
+            )
 
-    if args.week_next:
-        start, end = _next_week()
+        elif args.tomorrow:
 
-        return _source(
-            "?week=next",
-            f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics",
-            interactive,
-        )
+            tomorrow = today + timedelta(days=1)
 
-    if args.month:
-        return _source(
-            "?month=this",
-            f"forexfactory_{today:%Y-%m}.ics",
-            interactive,
-        )
+            args.url = f"{BASE_URL}?day=tomorrow"
+            args.filename = (
+                f"forexfactory_{tomorrow:%Y-%m-%d}.ics"
+            )
 
-    if args.month_next:
-        year, month = _next_month()
+        elif args.next_week:
 
-        return _source(
-            "?month=next",
-            f"forexfactory_{year:04d}-{month:02d}.ics",
-            interactive,
-        )
+            start, end = _next_week()
 
-    #
-    # Default: this week
-    #
-    start, end = _this_week()
+            args.url = f"{BASE_URL}?week=next"
+            args.filename = (
+                f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics"
+            )
 
-    return _source(
-        "?week=this",
-        f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics",
-        interactive,
-    )
+        elif args.month:
+
+            args.url = f"{BASE_URL}?month=this"
+            args.filename = (
+                f"forexfactory_{today:%Y-%m}.ics"
+            )
+
+        elif args.next_month:
+
+            year, month = _next_month()
+
+            args.url = f"{BASE_URL}?month=next"
+            args.filename = (
+                f"forexfactory_{year:04d}-{month:02d}.ics"
+            )
+
+        else:
+
+            start, end = _this_week()
+
+            args.url = f"{BASE_URL}?week=this"
+            args.filename = (
+                f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics"
+            )
+
+    return args
