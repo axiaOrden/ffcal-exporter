@@ -3,31 +3,45 @@ import time
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from pathlib import Path
 
 
-CHROMIUM_BINARY = "/usr/bin/chromium"
-CHROMEDRIVER = "/usr/bin/chromedriver"
+from pathlib import Path
+from shutil import which
 
-USER_PROFILE = "/home/heaxia/.config/forexfactory-browser"
+CHROMIUM_BINARY = which("chromium") or "/usr/bin/chromium"
+CHROMEDRIVER = which("chromedriver") or "/usr/bin/chromedriver"
+
+USER_PROFILE = (
+    Path.home()
+    / ".config"
+    / "ffcal-exporter"
+    / "chrome-profile"
+)
 
 
-def create_driver():
+def create_driver(headless=False):
 
     options = webdriver.ChromeOptions()
-
     options.binary_location = CHROMIUM_BINARY
 
-    options.add_argument(f"--user-data-dir={USER_PROFILE}")
-    options.add_argument("--profile-directory=Default")
+    if headless:
+        options.add_argument("--headless=new")
+        options.add_argument("--window-size=1920,1080")
 
-    options.add_argument("--start-maximized")
+    options.add_argument(
+        "--user-agent=Mozilla/5.0 (X11; Linux x86_64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/138.0.0.0 Safari/537.36"
+    )
 
-    # Reduce obvious Selenium fingerprints
     options.add_argument("--disable-blink-features=AutomationControlled")
+
     options.add_experimental_option(
         "excludeSwitches",
         ["enable-automation"]
     )
+
     options.add_experimental_option(
         "useAutomationExtension",
         False
@@ -37,17 +51,6 @@ def create_driver():
         service=Service(CHROMEDRIVER),
         options=options,
     )
-
-    # Remove navigator.webdriver
-    driver.execute_script("""
-        Object.defineProperty(
-            navigator,
-            'webdriver',
-            {
-                get: () => undefined
-            }
-        );
-    """)
 
     return driver
 
