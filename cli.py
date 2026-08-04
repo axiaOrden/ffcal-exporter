@@ -50,6 +50,8 @@ def parse_args():
         required=True,
     )
 
+
+
     #
     # Calendar
     #
@@ -122,9 +124,30 @@ def parse_args():
         help="Extract TradingView news.",
     )
 
+    browser_mode = news.add_mutually_exclusive_group()
+
+    browser_mode.add_argument(
+        "--attach",
+        action="store_true",
+        help="Attach to the live Chromium session.",
+    )
+
+    browser_mode.add_argument(
+        "--headless",
+        action="store_true",
+        help="Run using the dedicated scraper profile.",
+    )
+
+    browser_mode.add_argument(
+        "--setup",
+        action="store_true",
+        help="Authenticate the dedicated scraper profile.",
+    )
+
+
     news.add_argument(
-        "-s",
-        "--symbol",
+        "symbol",
+        nargs="?",
         default="GOLD",
         help="Trading symbol.",
     )
@@ -143,18 +166,7 @@ def parse_args():
         help="Maximum number of news articles.",
     )
 
-    news.add_argument(
-        "--attach",
-        action="store_true",
-        help="Attach to an existing Chromium instance.",
-    )
-
-    news.add_argument(
-        "--headless",
-        action="store_true",
-        help="Launch a headless browser.",
-    )
-
+    
     args = parser.parse_args()
 
     #

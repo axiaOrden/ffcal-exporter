@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
-from news.models import NewsItem
+from .models import NewsItem
 from urllib.parse import quote
 import requests
 

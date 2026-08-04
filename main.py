@@ -1,7 +1,9 @@
 from cli import parse_args
 
 from ffcalendar.runner import run as run_calendar
-from news.runner import run as run_news
+from tradingview.news.runner import run as run_news
+# Unimplemented, yet
+# from tradingview.chart.runner import run as run_chart 
 
 
 def main():

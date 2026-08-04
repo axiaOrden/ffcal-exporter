@@ -1,12 +1,11 @@
 from pathlib import Path
 
-from news.readers.default import read as default_reader
-from news.readers.dowjones import read as dowjones_reader
-from news.readers.moneycontrol import read as moneycontrol_reader
-from news.readers.reuters import read as reuters_reader
-from news.readers.tradingeconomics import (
-    read as tradingeconomics_reader,
-)
+from .readers.default import read as default_reader
+from .readers.moneycontrol import read as moneycontrol_reader
+from .readers.tradingeconomics import read as tradingeconomics_reader
+from .readers.reuters import read as reuters_reader
+from .readers.default import read as default_reader
+from .readers.dowjones import read as dowjones_reader
 
 
 READERS = {

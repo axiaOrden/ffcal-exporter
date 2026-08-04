@@ -1,157 +1,267 @@
-# Forex Factory Calendar Exporter
+# TradingView Automation Platform
 
-A small Python utility that exports the Forex Factory Economic Calendar to an iCalendar (`.ics`) file.
+A Python automation platform built around TradingView.
 
-The project uses Selenium to open the Forex Factory calendar, extracts economic events, filters them, and generates an `.ics` calendar that can be imported into Google Calendar, Outlook, Thunderbird, KDE Calendar, or any application supporting the iCalendar format.
+Originally started as a ForexFactory calendar exporter, the project has evolved into a complete TradingView automation server capable of:
 
-> **Status:** Work in progress. Interactive mode is currently the most reliable due to Cloudflare protection.
-
----
-
-## Features
-
-- Export today's calendar
-- Export tomorrow's calendar
-- Export this week
-- Export next week
-- Export this month
-- Export next month
-- Filter by currency
-- Filter by impact
-- Export as standard `.ics`
-- Interactive and automatic modes
+- Receiving TradingView webhook alerts
+- Capturing chart screenshots automatically
+- Collecting TradingView news into SQLite
+- Forwarding enriched alerts to Discord
+- Providing a REST API for future integrations
 
 ---
 
-## Project Structure
+# Features
 
-```
-forexfactory-scraper/
-│
-├── browser.py          # Selenium browser handling
-├── cli.py              # Command-line interface
-├── config.py           # User configuration
-├── exporter.py         # ICS exporter
-├── filters.py          # Event filtering
-├── main.py             # Application entry point
-├── models.py           # Data models
-├── parser.py           # HTML parser
-└── requirements.txt
-```
+## TradingView Webhook
 
----
-
-## Requirements
-
-- Python 3.11+
-- Chromium
-- ChromeDriver
-
-Install Python dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Arch/CachyOS:
-
-```bash
-sudo pacman -S chromium chromedriver
-```
-
----
-
-## Usage
-
-### Interactive mode (recommended)
-
-```bash
-python main.py --week
-```
-
-or
-
-```bash
-python main.py --week --interactive
-```
-
-The browser will open.
-
-1. Solve any Cloudflare challenge if presented.
-2. Scroll until all events are loaded.
-3. Return to the terminal.
-4. Press **Enter**.
-5. The calendar will be exported.
-
----
-
-### Automatic mode
-
-```bash
-python main.py --week --auto
-```
-
-Automatic mode attempts to load the calendar without user interaction. It may fail if Cloudflare blocks the browser.
-
----
-
-## Available Options
-
-```
---today
---tomorrow
---week
---week-next
---month
---month-next
-
---interactive
---auto
-```
+Receive TradingView alert() webhooks.
 
 Example:
 
-```bash
-python main.py --month --interactive
+```
+TradingView
+      │
+      ▼
+Flask Server
+      │
+      ▼
+Webhook Parser
+```
+
+The webhook parser extracts
+
+- Exchange
+- Symbol
+- Timeframe
+- Signal
+- Direction
+- Candle data
+- Chart URL
+
+---
+
+## Chart Automation
+
+Supports TradingView chart automation through Selenium.
+
+### Screenshot
+
+Generate chart screenshots automatically.
+
+```
+https://www.tradingview.com/chart/?symbol=FX:UKOIL&interval=12
+```
+
+↓
+
+```
+FX_UKOIL_12_20260804_195004.png
+```
+
+### Share Link
+
+Uses TradingView's native **Alt+S** shortcut.
+
+Returns immutable TradingView snapshot links.
+
+Example
+
+```
+https://www.tradingview.com/x/JASJUqzp/
 ```
 
 ---
 
-## Output
+### Clipboard
 
-Generated calendars are written as:
-
-```
-forexfactory_YYYY-MM-DD.ics
-```
-
-or
+Uses TradingView's native
 
 ```
-forexfactory_YYYY-MM-DD_to_YYYY-MM-DD.ics
+Ctrl + Shift + S
 ```
 
-The files are compatible with:
+to copy PNG images directly into the Wayland clipboard.
 
-- Google Calendar
-- Outlook
-- Thunderbird
-- KDE Calendar
-- GNOME Calendar
-- Apple Calendar
+Useful for Vision-capable LLMs.
 
 ---
 
-## Current Limitations
+## News Collector
 
-Forex Factory is protected by Cloudflare.
+Downloads TradingView News automatically.
 
-Automatic scraping may occasionally fail due to bot detection.
+Supported providers
 
-Interactive mode is currently the most reliable workflow.
+- Reuters
+- Dow Jones Newswires
+- Trading Economics
+- MoneyControl
+
+Articles are stored in
+
+```
+tradingview/news/storage/feeds.sqlite
+```
+
+Duplicate articles are skipped automatically.
 
 ---
 
-## License
+## Discord Integration
 
-MIT License.
+Instead of rebuilding Discord messages, the server forwards the original TradingView webhook payload.
+
+The server enriches the message by attaching:
+
+- Chart screenshot
+
+while preserving
+
+- embeds
+- colors
+- emojis
+- formatting
+- Cloudgazer fields
+
+No Pine Script modifications are required.
+
+---
+
+## REST API
+
+Current endpoint
+
+```
+POST /webhook/tradingview
+```
+
+Input
+
+TradingView webhook JSON.
+
+Output
+
+```json
+{
+    "status":"ok",
+    "symbol":"UKOIL",
+    "exchange":"FX",
+    "timeframe":"12",
+    "chart_url":"...",
+    "screenshot":"...",
+    "news":{
+        ...
+    }
+}
+```
+
+---
+
+# Project Structure
+
+```
+tradingview/
+
+├── server/
+│   ├── app.py
+│   ├── routes.py
+│   └── service.py
+│
+├── webhook/
+│   ├── parser.py
+│   └── models.py
+│
+├── chart/
+│   ├── capture.py
+│   ├── share.py
+│   ├── clipboard.py
+│   ├── download.py
+│   ├── utils.py
+│   └── screenshots/
+│
+├── news/
+│   ├── parser.py
+│   ├── article_reader.py
+│   ├── service.py
+│   ├── readers/
+│   └── storage/
+│
+├── discord/
+│   └── client.py
+│
+└── api/
+```
+
+---
+
+# Workflow
+
+```
+TradingView Alert
+        │
+        ▼
+Webhook Parser
+        │
+        ├─────────────┐
+        ▼             ▼
+Chart Capture     News Update
+        │             │
+        └──────┬──────┘
+               ▼
+Discord Forwarder
+               │
+               ▼
+Discord
+```
+
+---
+
+# Requirements
+
+- Python 3.14+
+- Chromium
+- ChromeDriver
+- Selenium
+- Flask
+- SQLite
+- Wayland (wl-paste)
+
+---
+
+# Roadmap
+
+## Completed
+
+- ForexFactory calendar exporter
+- TradingView News scraper
+- SQLite news database
+- TradingView screenshot automation
+- Share link extraction
+- Clipboard image extraction
+- TradingView webhook parser
+- Flask webhook server
+- Discord forwarding with screenshot attachment
+
+---
+
+## Planned
+
+- Telegram integration
+- WhatsApp integration
+- Email notifications
+- LLM market interpretation
+- OCR
+- Multi-timeframe screenshots
+- Technical indicator extraction
+- Historical alert database
+- Dashboard
+- Scheduler
+- Docker deployment
+
+---
+
+# License
+
+MIT
