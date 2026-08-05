@@ -1,25 +1,24 @@
-from config import DISCORD_WEBHOOK
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-from tradingview.webhook.parser import parse_alert
+from config import DISCORD_WEBHOOK
 
 from tradingview.chart.capture import capture_chart
 from tradingview.chart.utils import build_filename
-
-from tradingview.news.service import update_news
 from tradingview.discord.client import send
+from tradingview.news.service import update_news
+from tradingview.webhook.parser import parse_alert
 
 
-def process_alert(payload):
+NEWS_EXECUTOR = ThreadPoolExecutor(
+    max_workers=1,
+    thread_name_prefix="news-worker",
+)
 
-    #
-    # Parse TradingView webhook
-    #
+
+def process_alert(payload: dict) -> dict:
 
     alert = parse_alert(payload)
-
-    #
-    # Screenshot filename
-    #
 
     output = build_filename(
         exchange=alert.exchange,
@@ -27,50 +26,66 @@ def process_alert(payload):
         timeframe=alert.timeframe,
     )
 
-    #
-    # Capture chart using the ORIGINAL TradingView URL
-    #
-
     screenshot = capture_chart(
         alert.chart_url,
         output,
     )
 
-    #
-    # Update local news database
-    #
-
-    news = update_news(
-        symbol=alert.symbol,
-        exchange=alert.exchange,
-    )
-
-    #
-    # Forward the ORIGINAL TradingView payload
-    # with our screenshot attached.
-    #
-
+    # Priority message:
+    # preserve TradingView's original Discord payload
+    # and attach the generated chart image.
     send(
         webhook=DISCORD_WEBHOOK,
         payload=payload,
         image=str(screenshot),
     )
 
-    #
-    # API response
-    #
+    # News processing continues separately.
+    NEWS_EXECUTOR.submit(
+        process_news,
+        symbol=alert.symbol,
+        exchange=alert.exchange,
+        timeframe=alert.timeframe,
+        chart_url=alert.chart_url,
+    )
 
     return {
-
-        "status": "ok",
-
+        "status": "accepted",
         "symbol": alert.symbol,
         "exchange": alert.exchange,
         "timeframe": alert.timeframe,
-
         "chart_url": alert.chart_url,
-
         "screenshot": str(screenshot),
-
-        "news": news,
+        "news": {
+            "status": "processing",
+        },
     }
+
+
+def process_news(
+    *,
+    symbol: str,
+    exchange: str,
+    timeframe: str,
+    chart_url: str,
+) -> None:
+
+    try:
+        result = update_news(
+            symbol=symbol,
+            exchange=exchange,
+        )
+
+        send_news_result(
+            symbol=symbol,
+            exchange=exchange,
+            timeframe=timeframe,
+            chart_url=chart_url,
+            result=result,
+        )
+
+    except Exception as error:
+        print(
+            f"News update failed for "
+            f"{exchange}:{symbol}: {error}"
+        )
