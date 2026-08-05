@@ -45,7 +45,7 @@ def parse_alert(data: dict) -> Alert:
         close=cg["close"],
 
         volume=cg["volume"],
-        adr=cg["adr"],
+        vwap=cg["vwap"],
 
         chart_url=chart_url,
 

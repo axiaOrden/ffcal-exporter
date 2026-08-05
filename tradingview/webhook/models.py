@@ -19,7 +19,7 @@ class Alert:
     close: float
 
     volume: float
-    adr: float
+    vwap: float
 
     chart_url: str
 

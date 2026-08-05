@@ -7,16 +7,11 @@ import requests
 
 def send(
     webhook: str,
-    payload: dict,
+    payload: dict | None = None,
     image: str | None = None,
 ):
 
-    #
-    # Work on a copy so we never mutate
-    # the original TradingView payload.
-    #
-
-    payload = deepcopy(payload)
+    payload = deepcopy(payload) if payload else {}
 
     files = None
 
@@ -25,13 +20,24 @@ def send(
         filename = Path(image).name
 
         #
-        # Display screenshot inside the first embed.
+        # If an embed exists, display the screenshot
+        # inside it.
         #
 
         if payload.get("embeds"):
 
             payload["embeds"][0]["image"] = {
                 "url": f"attachment://{filename}"
+            }
+
+        #
+        # Otherwise send a simple image message.
+        #
+
+        elif not payload:
+
+            payload = {
+                "content": "📸 Chart Snapshot"
             }
 
         files = {

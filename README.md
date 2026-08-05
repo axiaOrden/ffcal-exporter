@@ -262,6 +262,49 @@ Discord
 
 ---
 
+
+## Cloudgazer Milestone
+
+### TradingView Webhook
+- Parse original TradingView Discord payload
+- Preserve original Discord embeds
+- Extract exchange, symbol and timeframe from chart URL
+- Flask webhook endpoint
+- Gunicorn service deployment
+- Nginx reverse proxy configuration
+
+### Chart Automation
+- Automatic TradingView screenshot capture
+- Session persistence
+- Headless browser support
+- Screenshot delivery to Discord
+
+### News Engine
+- TradingView news extraction
+- Duplicate detection
+- SQLite storage
+- Background news processing
+
+### Discord
+- Original TradingView payload forwarding
+- Screenshot attachment support
+- Separate asynchronous news notifications
+
+### AI Agent (Foundation)
+- Modular agent package
+- LM Studio / OpenAI-compatible client
+- Prompt builder
+- Structured response parser
+- Initial macro confirmation workflow
+- Local model testing with Fabliq-8B
+
+### Infrastructure
+- Debian VPS deployment
+- systemd service
+- Gunicorn
+- HTTPS via Nginx
+
+
 # License
 
 MIT

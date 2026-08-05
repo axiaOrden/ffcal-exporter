@@ -6,7 +6,6 @@ from pathlib import Path
 from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
-
 from browser import create_driver
 
 
@@ -30,30 +29,70 @@ def open_chart(
     driver.get(chart_url)
 
 
+
+
 def wait_for_chart(
     driver,
-    timeout: int = 45,
-):
+    timeout: int = 60,
+    settle_time: float = 6,
+) -> None:
 
-    WebDriverWait(driver, timeout).until(
-        lambda browser:
-        browser.execute_script(
+    wait = WebDriverWait(
+        driver,
+        timeout,
+        poll_frequency=0.5,
+    )
+
+    # Page document loaded.
+    wait.until(
+        lambda d: d.execute_script(
             "return document.readyState"
         ) == "complete"
     )
 
-    WebDriverWait(driver, timeout).until(
-        lambda browser:
-        len(
-            browser.find_elements(
+    # Main chart canvases have real dimensions.
+    wait.until(
+        lambda d: any(
+            canvas.size["width"] > 500
+            and canvas.size["height"] > 300
+            for canvas in d.find_elements(
                 By.TAG_NAME,
                 "canvas",
             )
-        ) > 0
+        )
     )
 
-    # Give TradingView time to finish rendering
-    time.sleep(6)
+    # Screenshot button means the chart application
+    # itself has initialized.
+    wait.until(
+        lambda d: (
+            element := d.find_element(
+                By.ID,
+                "header-toolbar-screenshot",
+            )
+        ).is_displayed()
+    )
+
+    # Wait until TradingView no longer shows common
+    # chart-loading messages.
+    wait.until(
+        lambda d: not any(
+            text in d.find_element(
+                By.TAG_NAME,
+                "body",
+            ).text.lower()
+            for text in (
+                "loading",
+                "connecting",
+                "reconnecting",
+                "waiting for data",
+            )
+        )
+    )
+
+    # Candles and Pine indicators often render several
+    # seconds after the interface becomes available.
+    time.sleep(settle_time)
 
 
 def save_screenshot(
@@ -78,42 +117,51 @@ def save_screenshot(
 
 
 def capture_chart(
-    chart_url: str,
+    chart_url,
     output,
-    *,
-    width: int = 1920,
-    height: int = 1080,
-    attach: bool = False,
-    headless: bool = True,
 ):
 
     driver = create_driver(
-        attach=attach,
-        headless=headless,
+        attach=False,
+        headless=True,
     )
 
     try:
-
-        open_chart(
-            driver,
-            chart_url,
-            width=width,
-            height=height,
+        driver.set_window_size(
+            1920,
+            1080,
         )
 
-        wait_for_chart(driver)
+        driver.set_page_load_timeout(90)
 
-        return save_screenshot(
+        print(f"Opening: {chart_url}")
+
+        driver.get(chart_url)
+
+        print("Waiting for chart data and indicators...")
+
+        wait_for_chart(
             driver,
-            output,
+            timeout=75,
+            settle_time=8,
         )
 
-    except TimeoutException as exc:
+        print("Chart ready. Capturing image...")
+
+        driver.save_screenshot(
+            str(output)
+        )
+
+        return output
+
+    except TimeoutException as error:
+        driver.save_screenshot(
+            "debug_chart_timeout.png"
+        )
 
         raise RuntimeError(
-            "TradingView chart failed to render."
-        ) from exc
+            "TradingView chart failed to render completely."
+        ) from error
 
     finally:
-
         driver.quit()
