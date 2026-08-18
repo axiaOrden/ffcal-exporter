@@ -1,6 +1,6 @@
 LMSTUDIO_URL = "http://127.0.0.1:1234/v1/chat/completions"
 
-MODEL = "fabliq-8b-agent"
+MODEL = "lfm2.5-2.6b-sft-fable5-glint"
 
 TEMPERATURE = 0.2
 

@@ -1,5 +1,6 @@
 import json
 
+from .config import MODEL
 from .models import AgentRequest
 from .prompt import SYSTEM_PROMPT
 
@@ -9,6 +10,8 @@ def build_request(
     alert: dict,
     news: list,
     screenshot=None,
+    model=None,
+    supports_vision=False,
 ):
 
     payload = {
@@ -24,4 +27,6 @@ def build_request(
             ensure_ascii=False,
         ),
         image=screenshot,
+        model=model or MODEL,
+        supports_vision=supports_vision,
     )

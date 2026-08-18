@@ -148,8 +148,19 @@ def parse_args():
     news.add_argument(
         "symbol",
         nargs="?",
-        default="GOLD",
+        default=None,
         help="Trading symbol.",
+    )
+
+    news.add_argument(
+        "-a",
+        "--analysis",
+        dest="analysis_symbol",
+        metavar="SYMBOL",
+        help=(
+            "Analyze the latest news for SYMBOL using the local "
+            "LM Studio server."
+        ),
     )
 
     news.add_argument(
@@ -160,10 +171,20 @@ def parse_args():
     )
 
     news.add_argument(
+        "-l",
         "--limit",
         type=int,
         default=30,
         help="Maximum number of news articles.",
+    )
+
+    news.add_argument(
+        "-m",
+        "--model",
+        help=(
+            "LM Studio model for analysis (overrides "
+            "LMSTUDIO_MODEL)."
+        ),
     )
 
     
@@ -228,5 +249,19 @@ def parse_args():
             args.filename = (
                 f"forexfactory_{start:%Y-%m-%d}_to_{end:%Y-%m-%d}.ics"
             )
+
+    elif args.command == "news":
+
+        if args.limit < 1:
+            parser.error("news --limit must be at least 1")
+
+        if args.analysis_symbol and args.symbol:
+            parser.error(
+                "provide the symbol either positionally or with "
+                "-a/--analysis, not both"
+            )
+
+        args.analyze = args.analysis_symbol is not None
+        args.symbol = args.analysis_symbol or args.symbol or "GOLD"
 
     return args

@@ -8,12 +8,16 @@ def analyze_signal(
     alert,
     news,
     screenshot=None,
+    model=None,
+    supports_vision=False,
 ):
 
     request = build_request(
         alert=alert,
         news=news,
         screenshot=screenshot,
+        model=model,
+        supports_vision=supports_vision,
     )
 
 

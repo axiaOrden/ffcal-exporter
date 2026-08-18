@@ -2,6 +2,7 @@ import base64
 
 import requests
 
+from .config import MAX_TOKENS, TEMPERATURE
 from .models import AgentRequest
 
 
@@ -57,15 +58,11 @@ def analyze(
 
         ],
 
-        "temperature": 0.2,
+        "temperature": TEMPERATURE,
+
+        "max_tokens": MAX_TOKENS,
 
     }
-
-    response = requests.post(
-        LMSTUDIO_URL,
-        json=payload,
-        timeout=300,
-    )
 
     response = requests.post(
         LMSTUDIO_URL,

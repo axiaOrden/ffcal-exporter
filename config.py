@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 #
@@ -21,3 +22,19 @@ TRADINGVIEW_LAYOUT_ID = ""
 #
 
 BASE_DIR = Path(__file__).resolve().parent
+
+#
+# Local LLM analytics
+#
+
+ANALYTICS_ENABLED = os.getenv(
+    "ANALYTICS_ENABLED", "true"
+).lower() in {"1", "true", "yes", "on"}
+
+ANALYTICS_VISION = os.getenv(
+    "LMSTUDIO_VISION", "false"
+).lower() in {"1", "true", "yes", "on"}
+
+ANALYTICS_NEWS_LIMIT = int(
+    os.getenv("ANALYTICS_NEWS_LIMIT", "5")
+)

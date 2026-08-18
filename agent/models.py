@@ -11,7 +11,7 @@ class AgentRequest:
 
     image: Path | None = None
 
-    model: str = "fabliq-8b-agent"
+    model: str = "lfm2.5-2.6b-sft-fable5-glint"
 
     supports_vision: bool = False
 
