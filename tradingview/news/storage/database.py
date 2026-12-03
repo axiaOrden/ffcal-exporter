@@ -15,6 +15,33 @@ def connect():
     return conn
 
 
+def list_symbols() -> list[tuple[str, str]]:
+    """Return every distinct normalized exchange/symbol pair."""
+
+    conn = connect()
+
+    try:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT
+                UPPER(TRIM(exchange)) AS exchange,
+                UPPER(TRIM(symbol)) AS symbol
+            FROM news
+            WHERE TRIM(exchange) <> ''
+              AND TRIM(symbol) <> ''
+            ORDER BY exchange, symbol
+            """
+        ).fetchall()
+
+        return [
+            (row["exchange"], row["symbol"])
+            for row in rows
+        ]
+
+    finally:
+        conn.close()
+
+
 def exists(
     conn,
     article_id,

@@ -12,3 +12,17 @@ exports/
 
 chrome-profile/
 forexfactory-browser/
+
+# Browser and capture artifacts
+chromedriver.log
+*.log
+debug/
+debug_*.png
+tradingview/chart/screenshots/
+
+# Local data files
+tradingview/news/storage/*.sqlite
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

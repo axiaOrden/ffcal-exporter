@@ -1,8 +1,11 @@
+import os
 from pathlib import Path
 
-DATABASE = (
-    Path(__file__).parent
-    / "feeds.sqlite"
+# NEWS_DATABASE_PATH lets tests and maintenance jobs run against a
+# copy. Unset, the service keeps using the existing project file.
+DATABASE = Path(
+    os.getenv("NEWS_DATABASE_PATH")
+    or (Path(__file__).parent / "feeds.sqlite")
 )
 
 

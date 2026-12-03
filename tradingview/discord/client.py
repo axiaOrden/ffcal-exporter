@@ -11,6 +11,12 @@ def send(
     image: str | None = None,
 ):
 
+    if not webhook:
+        raise RuntimeError(
+            "DISCORD_WEBHOOK is not configured. Set it in .env or "
+            "the process environment."
+        )
+
     payload = deepcopy(payload) if payload else {}
 
     files = None

@@ -1,10 +1,17 @@
+import threading
 import time
+import weakref
 from pathlib import Path
 from shutil import which
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - the deployment target is Linux
+    fcntl = None
 
 
 CHROMEDRIVER = which("chromedriver") or "/usr/bin/chromedriver"
@@ -20,11 +27,135 @@ SCRAPER_PROFILE = (
     / "chromium-profile"
 )
 
+PROFILE_LOCK_FILE = (
+    SCRAPER_PROFILE.parent
+    / ".chromium-profile.lock"
+)
+
+_PROFILE_THREAD_LOCK = threading.Lock()
+
+# Guards against a nested launch in the same thread, which would
+# deadlock on the non-reentrant lock above.
+_HOLDER_LOCK = threading.Lock()
+_HOLDER_THREAD_ID: int | None = None
+
+
+def _acquire_profile_lock():
+    """Serialize standalone Chromium launches that share one profile."""
+
+    global _HOLDER_THREAD_ID
+
+    with _HOLDER_LOCK:
+        if _HOLDER_THREAD_ID == threading.get_ident():
+            raise RuntimeError(
+                "A Chromium session already holds the shared profile "
+                "in this thread; nested launches would corrupt it."
+            )
+
+    _PROFILE_THREAD_LOCK.acquire()
+
+    handle = None
+
+    try:
+        PROFILE_LOCK_FILE.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        handle = open(
+            PROFILE_LOCK_FILE,
+            "a+",
+        )
+
+        if fcntl is not None:
+            fcntl.flock(
+                handle.fileno(),
+                fcntl.LOCK_EX,
+            )
+
+        with _HOLDER_LOCK:
+            _HOLDER_THREAD_ID = threading.get_ident()
+
+        return handle
+
+    except Exception:
+        if handle is not None:
+            handle.close()
+
+        _PROFILE_THREAD_LOCK.release()
+        raise
+
+
+class _ProfileLease:
+    """Release the shared profile lock exactly once."""
+
+    def __init__(self, handle):
+        self._handle = handle
+        self._released = False
+        self._lock = threading.Lock()
+
+    def release(self):
+        global _HOLDER_THREAD_ID
+
+        with self._lock:
+            if self._released:
+                return
+
+            self._released = True
+
+        try:
+            if fcntl is not None:
+                fcntl.flock(
+                    self._handle.fileno(),
+                    fcntl.LOCK_UN,
+                )
+
+        finally:
+            try:
+                self._handle.close()
+
+            finally:
+                with _HOLDER_LOCK:
+                    _HOLDER_THREAD_ID = None
+
+                _PROFILE_THREAD_LOCK.release()
+
+
+def _guard_profile_lifecycle(driver, lease):
+    """Release the profile lock when the driver exits.
+
+    quit() releases it explicitly. weakref.finalize covers a driver
+    that is dropped without quit(), including a crashed session.
+    """
+
+    quit_driver = driver.quit
+
+    def quit_and_release():
+        try:
+            return quit_driver()
+
+        finally:
+            lease.release()
+
+    driver.quit = quit_and_release
+
+    weakref.finalize(driver, lease.release)
+
+    return driver
+
 
 def create_driver(
     attach: bool = False,
     headless: bool = False,
+    timings: dict | None = None,
 ):
+    """Create a driver, optionally recording startup timings.
+
+    ``timings`` is filled with ``profile_lock_wait_seconds`` (time
+    spent waiting for the shared Chromium profile) and
+    ``browser_start_seconds`` (ChromeDriver plus Chromium startup).
+    """
+
     options = webdriver.ChromeOptions()
 
     if attach:
@@ -81,10 +212,47 @@ def create_driver(
         False,
     )
 
-    return webdriver.Chrome(
-        service=Service(CHROMEDRIVER),
-        options=options,
-    )
+    lock_started = time.monotonic()
+
+    lock_handle = _acquire_profile_lock()
+
+    if timings is not None:
+        timings["profile_lock_wait_seconds"] = round(
+            time.monotonic() - lock_started,
+            3,
+        )
+
+    lease = _ProfileLease(lock_handle)
+    driver = None
+
+    start_started = time.monotonic()
+
+    try:
+        driver = webdriver.Chrome(
+            service=Service(CHROMEDRIVER),
+            options=options,
+        )
+
+        if timings is not None:
+            timings["browser_start_seconds"] = round(
+                time.monotonic() - start_started,
+                3,
+            )
+
+        return _guard_profile_lifecycle(
+            driver,
+            lease,
+        )
+
+    except Exception:
+        if driver is not None:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+
+        lease.release()
+        raise
 
 
 def create_worker_window(driver):

@@ -88,6 +88,160 @@ to copy PNG images directly into the Wayland clipboard.
 
 Useful for Vision-capable LLMs.
 
+### Webhook Screenshot Batches
+
+Every accepted webhook captures the original alert chart plus one
+chart per distinct instrument in the news database. One batch uses
+one authenticated Chromium session and is written to
+`tradingview/chart/screenshots/<batch_id>/` with a `manifest.json`
+next to the PNG files.
+
+The manifest keeps both identifiers for each target:
+
+```
+original_symbol_id   news/webhook identifier (never rewritten)
+chart_symbol_id      identifier actually loaded on TradingView
+resolution           "unchanged" or "mapped"
+```
+
+News identifiers are not always valid TradingView chart identifiers.
+They are resolved at capture time through a configurable mapping;
+stored news rows are never modified. The built-in mappings were
+verified against live charts:
+
+```
+TVC:SOLUSD -> COINBASE:SOLUSD
+TVC:USDIDR -> FX_IDC:USDIDR
+```
+
+Extend or override them without a code change:
+
+```
+TRADINGVIEW_SYMBOL_MAP='{"TVC:XAUUSD": "FX_IDC:XAUUSD"}'
+```
+
+Captures are validated before saving: invalid-symbol pages, login
+dialogs, loading overlays, wrong symbols and wrong intervals are
+rejected. Failures are classified as `invalid_symbol`,
+`chart_timeout`, `browser_failure`, `authentication_failure` or
+`network_failure`; only transient categories are retried, and a
+dead browser session stops the batch instead of burning retries.
+
+Only the original alert chart is forwarded to Discord. Extra market
+charts stay in the batch directory for later analysis.
+
+The batch runs before news collection for the same alert: one
+Chromium session captures every chart, closes, and only then does the
+news job start. Scraping therefore never delays the market
+screenshots.
+
+#### Batch timings
+
+Each `manifest.json` records the phases of the batch under `timings`
+(seconds), and the same numbers are printed as one `[timing] batch=...`
+log line when the batch ends:
+
+```
+database_read_seconds        news symbol lookup before capture
+target_build_seconds         resolution, dedupe, URL/filename building
+profile_lock_wait_seconds    waiting for the shared Chromium profile
+browser_start_seconds        ChromeDriver + Chromium session startup
+chart_navigation_seconds     driver.get() per chart, summed
+chart_readiness_seconds      readiness wait + settle, summed
+readiness_wait_seconds       UI polling and verification only
+chart_settle_seconds         candle drawing pause only
+promo_dismissal_seconds      promo-card dismissal only
+screenshot_capture_seconds   PNG write per chart, summed
+per_chart_seconds            navigation + readiness, summed
+browser_shutdown_seconds     driver.quit()
+batch_total_seconds          whole batch, equals duration_seconds
+```
+
+`chart_readiness_seconds` contains the `readiness_wait`,
+`chart_settle` and `promo_dismissal` phases, so do not add those
+three to the batch total. Per-chart values are in
+`symbols[].timings` and include retries. Webhook, queue and news
+timings are printed as `[timing] webhook ...`, `[timing] screenshot
+batch=...` (`queued`, `run`, `webhook_to_batch`), `[timing] news ...`
+and `[timing] analytics ...`.
+
+#### Environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DISCORD_WEBHOOK` | Discord webhook URL (required) | none |
+| `TRADINGVIEW_SYMBOL_MAP` | Extra symbol mappings as JSON | built-in map |
+| `NEWS_DATABASE_PATH` | Alternative SQLite file | `tradingview/news/storage/feeds.sqlite` |
+| `SHUTDOWN_GRACE_SECONDS` | Drain window on SIGINT/SIGTERM | `60` |
+| `ANALYTICS_ENABLED` | Run LM Studio analysis after capture | `true` |
+| `ANALYTICS_NEWS_LIMIT` | Stored articles sent to the model | `5` |
+| `LMSTUDIO_URL` | OpenAI-compatible chat endpoint | `http://127.0.0.1:1234/v1/chat/completions` |
+| `LMSTUDIO_MODEL` | Loaded model name | `lfm2.5-2.6b-sft-fable5-glint` |
+| `LMSTUDIO_VISION` | Send the chart image to the model | `false` |
+
+`.env.example` lists every variable with safe placeholders. Copy it
+to `.env` and fill in real values. Secrets belong in `.env`
+(git-ignored) or the process environment; never commit them.
+
+#### Queue limitations
+
+Screenshot, news and analytics jobs use in-memory
+`ThreadPoolExecutor` queues, one worker each per process:
+
+- Queued alerts are lost on `SIGKILL` and are not shared between
+  Gunicorn workers. Cross-process browser safety comes from the
+  shared `flock` on the Chromium profile, not from the queues.
+- Normal `SIGINT`/`SIGTERM` shutdown drains queued work for
+  `SHUTDOWN_GRACE_SECONDS` and logs anything still running, so
+  accepted webhooks are not dropped silently. Keep the supervisor's
+  grace period longer than this window.
+- Do not run Gunicorn with `--preload`: the executors are created at
+  import time and threads do not survive a fork.
+- A batch waits behind any running screenshot batch. News
+  collection for an alert starts only after that alert's batch has
+  closed the browser, so a five-market batch delays its own news
+  update by roughly one to two minutes.
+
+#### Gunicorn
+
+```bash
+gunicorn -c gunicorn.conf.py tradingview.server.app:app
+```
+
+`gunicorn.conf.py` contains the recommended values and the reason for
+each one. Summary: one `gthread` worker with four threads, `timeout
+180`, `graceful_timeout 90`, `preload_app = False`.
+
+- **One process, several threads.** Every worker process builds its
+  own executors and its own Chromium session. Further processes do not
+  add screenshot throughput (the profile lock serializes browsers
+  anyway) and they lose the ability to say which process owns a
+  queued alert.
+- **No `--preload`.** The executors are created at import time and
+  threads do not survive a fork, so the app must be imported inside
+  each worker.
+- **Signal handling.** Gunicorn replaces signal handlers around app
+  import, and the order differs between releases, so the Flask
+  handlers cannot be assumed to survive. `gunicorn.conf.py` calls
+  `install_shutdown_hooks()` from `post_worker_init`, which runs
+  after the worker is fully initialised; the worker then drains its
+  queues on SIGTERM/SIGINT and exits. Gunicorn's `worker_exit` hook is
+  deliberately unused: in current releases it runs in the master,
+  after the worker is already gone.
+- **Timeouts.** `timeout` bounds request handling, not background
+  batches; a running batch keeps the worker's heartbeat alive. It
+  must stay above the synchronous Discord POST (two 60s socket
+  timeouts) used when an alert is accepted.
+- **Graceful window.** `graceful_timeout` must exceed
+  `SHUTDOWN_GRACE_SECONDS`, otherwise the master SIGKILLs a worker in
+  the middle of a drain. Keep systemd's `TimeoutStopSec` above
+  `graceful_timeout` too, e.g. `TimeoutStopSec=120`.
+- **Unexpected worker death.** A SIGKILLed worker (timeout abort or
+  OOM) loses its queued alerts and leaves its manifest at
+  `status: running`. The kernel releases the profile `flock`, so the
+  next worker starts a browser immediately; the killed worker's
+  partial PNGs and manifest stay in the batch directory.
+
 ---
 
 ## News Collector

@@ -14,10 +14,3 @@ def register_routes(app):
         )
 
         return jsonify(result)
-       
-    # def tradingview():
-
-    #     print(request.data)
-    #     print(request.get_data(as_text=True))
-
-    #     return {"ok": True}

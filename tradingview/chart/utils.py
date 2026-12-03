@@ -42,6 +42,15 @@ def build_chart_url(
     )
 
 
+def safe_filename_part(value: str) -> str:
+
+    return re.sub(
+        r"[^A-Za-z0-9._-]+",
+        "_",
+        str(value).upper(),
+    )
+
+
 def build_filename(
     *,
     exchange: str,
@@ -54,23 +63,9 @@ def build_filename(
         exist_ok=True,
     )
 
-    safe_exchange = re.sub(
-        r"[^A-Za-z0-9._-]+",
-        "_",
-        exchange.upper(),
-    )
-
-    safe_symbol = re.sub(
-        r"[^A-Za-z0-9._-]+",
-        "_",
-        symbol.upper(),
-    )
-
-    safe_timeframe = re.sub(
-        r"[^A-Za-z0-9._-]+",
-        "_",
-        str(timeframe),
-    )
+    safe_exchange = safe_filename_part(exchange)
+    safe_symbol = safe_filename_part(symbol)
+    safe_timeframe = safe_filename_part(timeframe)
 
     timestamp = datetime.now(
         timezone.utc
@@ -85,3 +80,22 @@ def build_filename(
             f"{timestamp}.png"
         )
     )
+
+
+def build_batch_filename(
+    *,
+    exchange: str,
+    symbol: str,
+    timeframe: str,
+) -> str:
+
+    return (
+        f"{safe_filename_part(exchange)}_"
+        f"{safe_filename_part(symbol)}_"
+        f"{safe_filename_part(timeframe)}.png"
+    )
+
+
+def build_batch_dir(batch_id: str) -> Path:
+
+    return SCREENSHOT_DIR / batch_id
