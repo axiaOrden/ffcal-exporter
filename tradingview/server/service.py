@@ -22,6 +22,7 @@ from agent.service import analyze_signal
 from tradingview.chart.batch import capture_market_batch
 
 from tradingview.discord.client import send
+from tradingview.discord.delivery import ScreenshotDelivery
 
 from tradingview.news.service import update_news
 from tradingview.news.analysis import get_latest_news
@@ -331,9 +332,24 @@ def process_screenshot(
 
     try:
 
+        delivery = None
+
+        if DISCORD_WEBHOOK:
+            delivery = ScreenshotDelivery(DISCORD_WEBHOOK)
+
+        else:
+            print(
+                "DISCORD_WEBHOOK is not configured; screenshots "
+                "are saved locally but not forwarded.",
+                flush=True,
+            )
+
+        # Every captured chart is delivered from inside the batch,
+        # immediately after its own capture.
         batch = capture_market_batch(
             alert,
             headless=True,
+            deliver=delivery,
         )
 
         screenshot = batch.original_screenshot
@@ -348,17 +364,20 @@ def process_screenshot(
                 flush=True,
             )
 
-        # Only the original alert chart is forwarded to Discord.
-        # Additional market screenshots stay local for the AI agent.
-        if screenshot is not None:
-            send(
-                webhook=DISCORD_WEBHOOK,
-                image=str(screenshot),
-            )
-        else:
+        print(
+            f"Screenshot batch {batch.batch_id}: "
+            f"{batch.manifest['discord_delivered']} screenshot(s) "
+            f"delivered to Discord, "
+            f"{batch.manifest['discord_failed']} failed, "
+            f"{batch.manifest['discord_not_attempted']} not sent",
+            flush=True,
+        )
+
+        if screenshot is None:
             print(
-                "Original alert screenshot failed; "
-                "no chart image was forwarded to Discord."
+                "Original alert screenshot failed; no chart "
+                "image represents the alert.",
+                flush=True,
             )
 
         return screenshot

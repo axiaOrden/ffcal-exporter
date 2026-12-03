@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 
@@ -46,25 +47,35 @@ def send(
                 "content": "📸 Chart Snapshot"
             }
 
-        files = {
-            "file": (
-                filename,
-                open(image, "rb"),
-                "image/png",
-            )
-        }
+    # The handle must stay open until requests finishes sending it,
+    # and must be closed afterwards even when the upload fails.
+    with ExitStack() as stack:
 
-    response = requests.post(
-        webhook,
-        data={
-            "payload_json": json.dumps(
-                payload,
-                ensure_ascii=False,
+        if image:
+
+            handle = stack.enter_context(
+                open(image, "rb")
             )
-        },
-        files=files,
-        timeout=60,
-    )
+
+            files = {
+                "file": (
+                    filename,
+                    handle,
+                    "image/png",
+                )
+            }
+
+        response = requests.post(
+            webhook,
+            data={
+                "payload_json": json.dumps(
+                    payload,
+                    ensure_ascii=False,
+                )
+            },
+            files=files,
+            timeout=60,
+        )
 
     response.raise_for_status()
 

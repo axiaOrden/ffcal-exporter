@@ -127,8 +127,43 @@ rejected. Failures are classified as `invalid_symbol`,
 `network_failure`; only transient categories are retried, and a
 dead browser session stops the batch instead of burning retries.
 
-Only the original alert chart is forwarded to Discord. Extra market
-charts stay in the batch directory for later analysis.
+#### Discord delivery
+
+Every captured chart is forwarded to Discord as its own message with
+the PNG attached. The original alert chart is captured first, so it
+is also delivered first; each remaining chart is uploaded immediately
+after its own capture, not after the whole batch. Each message carries
+the resolved exchange, symbol, timeframe, capture timestamp and
+source (`alert chart` or `news database`), plus the original webhook
+identifier when a mapping changed it.
+
+Delivery is independent of capture:
+
+- A chart is only sent once per batch; a repeated delivery of the
+  same resolved chart is recorded as `skipped_duplicate`.
+- HTTP 429 responses wait for Discord's `retry_after` (capped at 30s)
+  and retry up to three times; 5xx and connection errors back off.
+  Other 4xx responses are not retried.
+- A failed upload never stops the remaining captures and never marks
+  a chart as uncaptured.
+
+All screenshots and the manifest are written locally regardless of
+delivery. Each manifest entry keeps the two states apart:
+
+```
+symbols[].status           capture: pending | success | failed
+symbols[].discord.status   delivery: delivered | failed |
+                                     skipped_duplicate |
+                                     not_attempted
+symbols[].discord.message_id / http_status / error
+```
+
+The manifest totals them as `screenshot_successes`,
+`screenshot_failures`, `discord_delivered`, `discord_failed`,
+`discord_skipped` and `discord_not_attempted`.
+
+If `DISCORD_WEBHOOK` is empty the batch still captures every chart,
+logs a warning and records delivery as `not_attempted`.
 
 The batch runs before news collection for the same alert: one
 Chromium session captures every chart, closes, and only then does the
@@ -152,6 +187,7 @@ readiness_wait_seconds       UI polling and verification only
 chart_settle_seconds         candle drawing pause only
 promo_dismissal_seconds      promo-card dismissal only
 screenshot_capture_seconds   PNG write per chart, summed
+discord_delivery_seconds     Discord upload per chart, summed
 per_chart_seconds            navigation + readiness, summed
 browser_shutdown_seconds     driver.quit()
 batch_total_seconds          whole batch, equals duration_seconds
@@ -173,7 +209,7 @@ and `[timing] analytics ...`.
 | `TRADINGVIEW_SYMBOL_MAP` | Extra symbol mappings as JSON | built-in map |
 | `NEWS_DATABASE_PATH` | Alternative SQLite file | `tradingview/news/storage/feeds.sqlite` |
 | `SHUTDOWN_GRACE_SECONDS` | Drain window on SIGINT/SIGTERM | `60` |
-| `ANALYTICS_ENABLED` | Run LM Studio analysis after capture | `true` |
+| `ANALYTICS_ENABLED` | Run LM Studio analysis after capture | `false` |
 | `ANALYTICS_NEWS_LIMIT` | Stored articles sent to the model | `5` |
 | `LMSTUDIO_URL` | OpenAI-compatible chat endpoint | `http://127.0.0.1:1234/v1/chat/completions` |
 | `LMSTUDIO_MODEL` | Loaded model name | `lfm2.5-2.6b-sft-fable5-glint` |
@@ -287,10 +323,15 @@ TradingView alert with the latest stored news and sends the LM Studio analysis
 to Discord. It waits for screenshot and news processing without delaying the
 webhook response.
 
+Analytics is paused for the current deployment milestone: the flag defaults to
+`false`, and when it is false the analytics job is never submitted, so no LLM
+request is made. The agent code is kept for future development; enable it
+again with `ANALYTICS_ENABLED=true`.
+
 Configuration environment variables:
 
 ```bash
-ANALYTICS_ENABLED=true
+ANALYTICS_ENABLED=false
 ANALYTICS_NEWS_LIMIT=5
 LMSTUDIO_MODEL=lfm2.5-2.6b-sft-fable5-glint
 LMSTUDIO_VISION=false

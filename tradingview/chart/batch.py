@@ -50,6 +50,7 @@ CHART_TIMING_KEYS = (
     "chart_settle_seconds",
     "promo_dismissal_seconds",
     "screenshot_capture_seconds",
+    "discord_delivery_seconds",
 )
 
 # wait_for_chart() reports phases under its own names; the manifest
@@ -211,6 +212,16 @@ def _new_target(
         "verification": {},
         "timings": {},
         "captured_at": None,
+        # Delivery is tracked separately from capture: a well
+        # captured chart may still fail to upload.
+        "discord": {
+            "status": "pending",
+            "attempts": 0,
+            "message_id": None,
+            "http_status": None,
+            "error": None,
+            "delivered_at": None,
+        },
     }
 
 
@@ -358,6 +369,26 @@ def _refresh_counts(manifest: dict) -> None:
 
     entries = manifest["symbols"]
 
+    for entry in entries:
+        discord = entry.setdefault(
+            "discord",
+            {
+                "status": "pending",
+                "attempts": 0,
+                "message_id": None,
+                "http_status": None,
+                "error": None,
+                "delivered_at": None,
+            },
+        )
+
+        # Nothing was uploaded for a chart that never got captured.
+        if (
+            entry["status"] != "success"
+            and discord.get("status") == "pending"
+        ):
+            discord["status"] = "not_attempted"
+
     manifest["screenshot_successes"] = sum(
         1
         for entry in entries
@@ -368,6 +399,30 @@ def _refresh_counts(manifest: dict) -> None:
         1
         for entry in entries
         if entry["status"] == "failed"
+    )
+
+    manifest["discord_delivered"] = sum(
+        1
+        for entry in entries
+        if entry["discord"]["status"] == "delivered"
+    )
+
+    manifest["discord_failed"] = sum(
+        1
+        for entry in entries
+        if entry["discord"]["status"] == "failed"
+    )
+
+    manifest["discord_skipped"] = sum(
+        1
+        for entry in entries
+        if entry["discord"]["status"] == "skipped_duplicate"
+    )
+
+    manifest["discord_not_attempted"] = sum(
+        1
+        for entry in entries
+        if entry["discord"]["status"] == "not_attempted"
     )
 
     categories: dict[str, int] = {}
@@ -413,6 +468,7 @@ def _capture_target(
     timeout: int,
     settle_time: float,
     max_attempts: int,
+    deliver=None,
 ) -> str | None:
     """Capture one target.
 
@@ -509,6 +565,47 @@ def _capture_target(
                 f" -> {output}",
                 flush=True,
             )
+
+            # Send the chart now rather than after the batch: a slow
+            # upload must not delay the remaining captures, and a
+            # failed upload must not fail the capture.
+            if deliver is not None:
+                delivery_started = time.monotonic()
+
+                try:
+                    entry["discord"] = deliver(entry, output)
+
+                except Exception as error:
+                    entry["discord"] = {
+                        "status": "failed",
+                        "attempts": 0,
+                        "message_id": None,
+                        "http_status": None,
+                        "error": (
+                            f"{type(error).__name__}: {error}"
+                        ),
+                        "delivered_at": None,
+                    }
+
+                _add_timing(
+                    entry["timings"],
+                    "discord_delivery_seconds",
+                    time.monotonic() - delivery_started,
+                )
+
+                discord = entry["discord"]
+
+                print(
+                    f"Discord {discord['status']} for "
+                    f"{entry['chart_symbol_id']}"
+                    + (
+                        f": {discord['error']}"
+                        if discord.get("error")
+                        else ""
+                    ),
+                    flush=True,
+                )
+
             return None
 
         except Exception as error:
@@ -574,8 +671,15 @@ def capture_market_batch(
     timeout: int = 75,
     settle_time: float = 8,
     max_attempts: int = 2,
+    deliver=None,
 ) -> BatchCaptureResult:
-    """Capture the alert chart and every news database market."""
+    """Capture the alert chart and every news database market.
+
+    ``deliver`` is called as ``deliver(entry, path)`` immediately
+    after each successful capture and returns the delivery status
+    stored in the manifest. It must not raise; if it does anyway,
+    the chart is still recorded as captured.
+    """
 
     started_at = _utc_now()
     started_monotonic = time.monotonic()
@@ -669,6 +773,10 @@ def capture_market_batch(
         ),
         "screenshot_successes": 0,
         "screenshot_failures": 0,
+        "discord_delivered": 0,
+        "discord_failed": 0,
+        "discord_skipped": 0,
+        "discord_not_attempted": 0,
         "failure_categories": {},
         "timings": {
             "database_read_seconds": round(
@@ -687,6 +795,7 @@ def capture_market_batch(
             "chart_settle_seconds": 0.0,
             "promo_dismissal_seconds": 0.0,
             "screenshot_capture_seconds": 0.0,
+            "discord_delivery_seconds": 0.0,
             "per_chart_seconds": 0.0,
             "browser_shutdown_seconds": None,
             "batch_total_seconds": None,
@@ -762,6 +871,7 @@ def capture_market_batch(
                     timeout=timeout,
                     settle_time=settle_time,
                     max_attempts=max_attempts,
+                    deliver=deliver,
                 )
 
                 _refresh_counts(manifest)
@@ -865,6 +975,14 @@ def capture_market_batch(
             flush=True,
         )
 
+        print(
+            f"Discord batch {batch_id}: "
+            f"{manifest['discord_delivered']} delivered, "
+            f"{manifest['discord_failed']} failed, "
+            f"{manifest['discord_skipped']} duplicate(s) skipped",
+            flush=True,
+        )
+
         timings = manifest["timings"]
 
         print(
@@ -884,6 +1002,8 @@ def capture_market_batch(
             f"{_format_seconds(timings['promo_dismissal_seconds'])} "
             "screenshot="
             f"{_format_seconds(timings['screenshot_capture_seconds'])} "
+            "discord="
+            f"{_format_seconds(timings['discord_delivery_seconds'])} "
             "shutdown="
             f"{_format_seconds(timings['browser_shutdown_seconds'])} "
             "total="

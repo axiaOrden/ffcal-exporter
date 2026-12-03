@@ -27,9 +27,11 @@ TRADINGVIEW_LAYOUT_ID = ""
 #
 # Local LLM analytics
 #
+# Disabled by default: the screenshot pipeline is the supported
+# feature, and the agent code stays for future development.
 
 ANALYTICS_ENABLED = os.getenv(
-    "ANALYTICS_ENABLED", "true"
+    "ANALYTICS_ENABLED", "false"
 ).lower() in {"1", "true", "yes", "on"}
 
 ANALYTICS_VISION = os.getenv(
