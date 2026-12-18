@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from browser import create_driver
-from config import BASE_DIR
+from config import BASE_DIR, TRADINGVIEW_LAYOUT_ID
 
 from tradingview.news.storage.database import list_symbols
 
@@ -327,13 +327,14 @@ def build_targets(
 
         # The webhook URL is preserved for the primary chart as
         # long as it already points at a valid chart identifier.
-        if source == "alert" and not resolved.remapped:
+        if source == "alert" and not resolved.remapped and not TRADINGVIEW_LAYOUT_ID:
             chart_url = alert.chart_url
         else:
             chart_url = build_chart_url(
                 exchange=resolved.chart_exchange,
                 symbol=resolved.chart_symbol,
                 timeframe=alert.timeframe,
+                layout_id=TRADINGVIEW_LAYOUT_ID or None,
             )
 
         target = _new_target(

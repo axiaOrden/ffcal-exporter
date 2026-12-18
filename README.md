@@ -96,6 +96,41 @@ one authenticated Chromium session and is written to
 `tradingview/chart/screenshots/<batch_id>/` with a `manifest.json`
 next to the PNG files.
 
+Every chart in the batch uses the alert's timeframe. Numeric TradingView
+intervals are minutes: `5` means five minutes, `60` means one hour; `30S`
+means thirty seconds. The verifier reads the selected interval control
+(`aria-checked="true"`) when the authenticated profile displays favorite
+timeframes. It checks the symbol and interval again after rendering settles,
+before writing the PNG. The first favorite button is not the active interval.
+
+#### Authenticated profile and indicators
+
+Browser setup and screenshot capture share the dedicated profile at
+`~/.config/forexfactory-scraper/chromium-profile`. To sign in or renew its
+TradingView session, run:
+
+```bash
+.venv/bin/python main.py news --setup
+```
+
+Log in, verify your avatar and chart indicators, then press Enter in the
+terminal so setup closes Chromium and releases the profile lock. Closing
+only the browser window leaves setup waiting for Enter and can block captures.
+An existing authenticated profile is reused; setup is only needed when its
+session is missing or expired.
+
+Set `CHROMIUM_USER_DATA_DIR` and `CHROMIUM_PROFILE_DIRECTORY` if the intended
+profile is elsewhere. The user-data directory contains the profile directory
+(`Default` by default). Production must use a profile authenticated under the
+service user's account; a local login does not automatically exist on the server.
+
+To select a particular saved chart and its indicators, optionally set
+`TRADINGVIEW_LAYOUT_ID` in `.env` to the ID in `/chart/ID/`. Every batch chart
+then opens that layout with the alert's symbol and timeframe. Save indicator
+changes in TradingView first. When this setting is empty, the original alert
+URL is used unless its symbol needs remapping, and related markets use generic
+chart URLs in the same Chromium profile.
+
 The manifest keeps both identifiers for each target:
 
 ```
@@ -207,6 +242,9 @@ and `[timing] analytics ...`.
 | --- | --- | --- |
 | `DISCORD_WEBHOOK` | Discord webhook URL (required) | none |
 | `TRADINGVIEW_SYMBOL_MAP` | Extra symbol mappings as JSON | built-in map |
+| `TRADINGVIEW_LAYOUT_ID` | Saved chart layout used for every batch target | empty; use alert/generic URLs |
+| `CHROMIUM_USER_DATA_DIR` | Dedicated Chromium user-data directory | `~/.config/forexfactory-scraper/chromium-profile` |
+| `CHROMIUM_PROFILE_DIRECTORY` | Profile folder inside the user-data directory | `Default` |
 | `NEWS_DATABASE_PATH` | Alternative SQLite file | `tradingview/news/storage/feeds.sqlite` |
 | `SHUTDOWN_GRACE_SECONDS` | Drain window on SIGINT/SIGTERM | `60` |
 | `ANALYTICS_ENABLED` | Run LM Studio analysis after capture | `false` |
@@ -347,6 +385,35 @@ fails, analytics automatically falls back to alert and news text.
 
 Instead of rebuilding Discord messages, the server forwards the original TradingView webhook payload.
 
+If initial Discord forwarding fails, the webhook still queues screenshots
+and news. The response reports `discord_alert.status` as `failed`, and the
+server logs the failure type. Screenshots are saved locally even when
+`DISCORD_WEBHOOK` is missing; Discord uploads still require a working webhook.
+
+To simulate a notification using the checked-in sample (including real Discord
+delivery when configured), run `.venv/bin/python test_service.py`.
+
+To exercise the HTTP route against a running server:
+
+```bash
+curl --fail-with-body -H 'Content-Type: application/json' \
+  --data-binary @sample_alert.json http://127.0.0.1:8080/webhook/tradingview
+```
+
+The accepted response reports queued work, not completed captures. Check the
+batch logs and `manifest.json` for capture and delivery results. The sample
+requests `TVC:GOLD` on five-minute candles and also triggers related-market
+captures, news processing, and analytics if enabled.
+
+Run automated checks with `.venv/bin/python -m unittest discover -s tests`.
+To include the real Chromium interval-selector regression tests, use:
+
+```bash
+RUN_BROWSER_TESTS=1 .venv/bin/python -m unittest discover -s tests
+```
+
+The browser tests reuse the dedicated profile; finish browser setup first.
+
 The server enriches the message by attaching:
 
 - Chart screenshot
@@ -386,6 +453,9 @@ Output
     "exchange":"FX",
     "timeframe":"12",
     "chart_url":"...",
+    "discord_alert": {
+        "status":"sent"
+    },
     "screenshot": {
         "status":"processing"
     },

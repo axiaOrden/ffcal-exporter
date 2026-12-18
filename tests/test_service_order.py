@@ -1,6 +1,9 @@
 import threading
 import time
 import unittest
+import json
+from pathlib import Path
+import requests
 from concurrent.futures import Future
 from types import SimpleNamespace
 from unittest import mock
@@ -75,6 +78,34 @@ class NewsOrderingTests(unittest.TestCase):
 
 
 class AlertSubmissionTests(unittest.TestCase):
+
+    def test_discord_failure_still_queues_sample_webhook(self):
+        from flask import Flask
+        from tradingview.server.routes import register_routes
+
+        app = Flask(__name__)
+        register_routes(app)
+        payload = json.loads(
+            (Path(__file__).resolve().parents[1] / "sample_alert.json").read_text()
+        )
+        for error in (
+            RuntimeError("DISCORD_WEBHOOK is not configured."),
+            requests.HTTPError("Discord rejected the alert"),
+            requests.Timeout("Discord timed out"),
+        ):
+            with self.subTest(error=type(error).__name__), mock.patch.object(
+                service, "send", side_effect=error
+            ), mock.patch.object(
+                service, "submit", return_value=Future()
+            ) as submit, mock.patch.object(service, "ANALYTICS_ENABLED", False):
+                response = app.test_client().post(
+                    "/webhook/tradingview", json=payload
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json["discord_alert"]["status"], "failed")
+                self.assertEqual(submit.call_count, 2)
+                self.assertIs(submit.call_args_list[0].args[1], service.process_screenshot)
+                self.assertEqual(submit.call_args_list[0].args[2].symbol, "GOLD")
 
     def test_alert_submits_screenshot_before_news(self):
         submitted = []

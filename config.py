@@ -22,7 +22,13 @@ DISCORD_WEBHOOK = os.getenv(
 # TradingView
 #
 
-TRADINGVIEW_LAYOUT_ID = ""
+TRADINGVIEW_LAYOUT_ID = os.getenv("TRADINGVIEW_LAYOUT_ID", "").strip()
+
+CHROMIUM_USER_DATA_DIR = Path(os.getenv(
+    "CHROMIUM_USER_DATA_DIR",
+    str(Path.home() / ".config/forexfactory-scraper/chromium-profile"),
+)).expanduser().resolve()
+CHROMIUM_PROFILE_DIRECTORY = os.getenv("CHROMIUM_PROFILE_DIRECTORY", "Default").strip()
 
 #
 # Local LLM analytics

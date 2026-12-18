@@ -7,6 +7,7 @@ from shutil import which
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from config import CHROMIUM_USER_DATA_DIR, CHROMIUM_PROFILE_DIRECTORY
 
 try:
     import fcntl
@@ -20,16 +21,11 @@ CHROMIUM_BINARY = which("chromium") or "/usr/bin/chromium"
 REMOTE_DEBUG_HOST = "127.0.0.1"
 REMOTE_DEBUG_PORT = 9222
 
-SCRAPER_PROFILE = (
-    Path.home()
-    / ".config"
-    / "forexfactory-scraper"
-    / "chromium-profile"
-)
+SCRAPER_PROFILE = CHROMIUM_USER_DATA_DIR
 
 PROFILE_LOCK_FILE = (
     SCRAPER_PROFILE.parent
-    / ".chromium-profile.lock"
+    / f".{SCRAPER_PROFILE.name}.lock"
 )
 
 _PROFILE_THREAD_LOCK = threading.Lock()
@@ -189,7 +185,7 @@ def create_driver(
         f"--user-data-dir={SCRAPER_PROFILE}"
     )
     options.add_argument(
-        "--profile-directory=Default"
+        f"--profile-directory={CHROMIUM_PROFILE_DIRECTORY}"
     )
 
     if headless:

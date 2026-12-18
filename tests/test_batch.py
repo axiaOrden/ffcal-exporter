@@ -52,6 +52,17 @@ def _write_fake_screenshot(driver, output):
 
 class TargetBuildingTests(unittest.TestCase):
 
+    def test_saved_layout_is_used_for_alert_and_related_markets(self):
+        with mock.patch.object(batch, "TRADINGVIEW_LAYOUT_ID", "SavedLayout"):
+            targets = batch.build_targets(GOLD_ALERT, DISCOVERED)
+        self.assertEqual(len(targets), 5)
+        for target in targets:
+            self.assertTrue(target["chart_url"].startswith(
+                "https://www.tradingview.com/chart/SavedLayout/?"
+            ))
+            self.assertIn("interval=5", target["chart_url"])
+        self.assertIn("symbol=TVC%3AGOLD", targets[0]["chart_url"])
+
     def test_alert_is_first_and_resolution_dedupes_targets(self):
         targets = batch.build_targets(
             GOLD_ALERT,

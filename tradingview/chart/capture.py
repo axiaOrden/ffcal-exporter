@@ -58,7 +58,16 @@ const loaders = Array.from(
 
 const header = document.querySelector('%s');
 const legend = document.querySelector('%s');
-const interval = document.querySelector('%s');
+const intervalButtons = Array.from(document.querySelectorAll('%s'));
+// Authenticated profiles can show a row of favorite intervals. The
+// first favorite is not necessarily the active chart interval.
+const interval = intervalButtons.find(
+    (el) => el.getAttribute('aria-checked') === 'true'
+) || (
+    intervalButtons.some((el) => el.getAttribute('role') === 'radio')
+        ? null
+        : intervalButtons.find((el) => !el.hasAttribute('aria-haspopup'))
+);
 
 return {
     title: document.title || '',
@@ -452,6 +461,12 @@ def wait_for_chart(
         )
 
     if verification is not None:
+        verification = verify_chart_state(
+            state,
+            exchange=exchange,
+            symbol=symbol,
+            timeframe=timeframe,
+        )
         verification["dismissed_promos"] = dismissed
 
     return verification or {"dismissed_promos": dismissed}
@@ -482,6 +497,7 @@ def capture_chart(
     chart_url,
     output,
     *,
+    headless: bool = True,
     exchange: str | None = None,
     symbol: str | None = None,
     timeframe: str | None = None,
@@ -489,7 +505,7 @@ def capture_chart(
 
     driver = create_driver(
         attach=False,
-        headless=True,
+        headless=headless,
     )
 
     try:

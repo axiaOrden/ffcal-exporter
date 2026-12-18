@@ -3,6 +3,9 @@ import os
 import signal
 import threading
 import time
+import logging
+
+import requests
 from concurrent.futures import (
     Future,
     ThreadPoolExecutor,
@@ -245,10 +248,22 @@ def process_alert(payload: dict) -> dict:
     # Priority 1
     #
 
-    send(
-        webhook=DISCORD_WEBHOOK,
-        payload=payload,
-    )
+    # Forwarding is independent of capture: a Discord outage or missing
+    # webhook must not prevent the chart from being saved locally.
+    forwarding_status = "sent"
+    try:
+        send(
+            webhook=DISCORD_WEBHOOK,
+            payload=payload,
+        )
+    except (requests.RequestException, RuntimeError) as error:
+        forwarding_status = "failed"
+        # Request exceptions can contain the secret webhook URL.
+        logging.getLogger(__name__).warning(
+            "Initial Discord alert forwarding failed (%s); "
+            "continuing with screenshot processing.",
+            type(error).__name__,
+        )
 
     #
     # Priority 2
@@ -306,6 +321,7 @@ def process_alert(payload: dict) -> dict:
         "exchange": alert.exchange,
         "timeframe": alert.timeframe,
         "chart_url": alert.chart_url,
+        "discord_alert": {"status": forwarding_status},
         "screenshot": {
             "status": "processing",
         },
